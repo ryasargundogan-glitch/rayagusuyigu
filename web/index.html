@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Görev Planlayıcı</title>
+<style>
+  :root {
+    --bg:       #0f0f1a;
+    --surface:  #1a1a2e;
+    --surface2: #252540;
+    --accent:   #1f6aa5;
+    --accent2:  #2980b9;
+    --text:     #e8e8f0;
+    --muted:    #888;
+    --low:      #4CAF50;
+    --mid:      #FF9800;
+    --high:     #F44336;
+    --done:     #27ae60;
+    --radius:   12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── header ── */
+  header { background: var(--surface); padding: 14px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px #0005; }
+  header h1 { font-size: 1.1rem; font-weight: 700; flex: 1; }
+  header .sync-btn { background: none; border: 1px solid var(--muted); color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: .85rem; cursor: pointer; }
+  header .sync-btn:active { opacity: .7; }
+
+  /* ── tabs ── */
+  .tabs { display: flex; background: var(--surface); border-bottom: 1px solid #ffffff15; }
+  .tab { flex: 1; padding: 12px; text-align: center; font-size: .9rem; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; transition: .2s; }
+  .tab.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+
+  /* ── page ── */
+  .page { display: none; padding: 12px; max-width: 700px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* ── cards ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .stat-card { background: var(--surface); border-radius: var(--radius); padding: 12px 8px; text-align: center; }
+  .stat-card .val { font-size: 1.8rem; font-weight: 800; }
+  .stat-card .lbl { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+
+  /* ── filters ── */
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filters select, .filters input { background: var(--surface); border: 1px solid #ffffff20; color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: .85rem; flex: 1; min-width: 110px; }
+
+  /* ── task list ── */
+  .task-list { display: flex; flex-direction: column; gap: 8px; }
+  .task-card { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; border-left: 4px solid var(--muted); position: relative; cursor: pointer; transition: opacity .15s; }
+  .task-card:active { opacity: .8; }
+  .task-card.pri-low    { border-left-color: var(--low); }
+  .task-card.pri-mid    { border-left-color: var(--mid); }
+  .task-card.pri-high   { border-left-color: var(--high); }
+  .task-card.done-card  { opacity: .55; }
+  .task-title { font-weight: 600; font-size: .95rem; margin-bottom: 4px; }
+  .task-meta  { font-size: .78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { border-radius: 6px; padding: 2px 7px; font-size: .72rem; font-weight: 600; }
+  .badge-done    { background: #27ae6033; color: var(--done); }
+  .badge-ongoing { background: #f39c1233; color: #f39c12; }
+  .badge-wait    { background: #ffffff15; color: var(--muted); }
+  .badge-recur   { background: #8e44ad33; color: #a855f7; }
+  .task-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-sm { border: none; border-radius: 8px; padding: 7px 14px; font-size: .8rem; cursor: pointer; font-weight: 600; }
+  .btn-complete { background: #27ae6033; color: var(--done); }
+  .btn-edit     { background: #1f6aa533; color: var(--accent2); }
+  .btn-del      { background: #c0392b33; color: #e74c3c; }
+
+  /* ── fab ── */
+  .fab { position: fixed; bottom: 24px; right: 20px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); border: none; color: white; font-size: 1.6rem; cursor: pointer; box-shadow: 0 4px 16px #0008; display: flex; align-items: center; justify-content: center; z-index: 200; transition: transform .15s; }
+  .fab:active { transform: scale(.92); }
+
+  /* ── modal ── */
+  .modal-bg { display: none; position: fixed; inset: 0; background: #000a; z-index: 300; align-items: flex-end; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--surface); border-radius: 20px 20px 0 0; padding: 20px 16px 32px; width: 100%; max-height: 92vh; overflow-y: auto; }
+  .modal h2 { font-size: 1rem; margin-bottom: 14px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field textarea, .field select {
+    width: 100%; background: var(--surface2); border: 1px solid #ffffff20;
+    color: var(--text); border-radius: 10px; padding: 10px 12px;
+    font-size: .9rem; font-family: inherit; resize: vertical;
+  }
+  .field textarea { min-height: 72px; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .btn-primary { flex: 1; background: var(--accent); color: white; border: none; border-radius: 10px; padding: 13px; font-size: .95rem; font-weight: 700; cursor: pointer; }
+  .btn-cancel  { flex: 1; background: var(--surface2); color: var(--text); border: none; border-radius: 10px; padding: 13px; font-size: .95rem; cursor: pointer; }
+
+  /* ── notes ── */
+  .note-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 70px; }
+  .note-card { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; }
+  .note-card:active { opacity: .8; }
+  .note-card .note-title { font-weight: 600; }
+  .note-card .note-date  { font-size: .75rem; color: var(--muted); margin-top: 3px; }
+
+  /* ── upcoming ── */
+  .upcoming-list { display: flex; flex-direction: column; gap: 6px; }
+  .upcoming-item { background: var(--surface); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .upcoming-item .u-title { font-size: .88rem; font-weight: 600; }
+  .upcoming-item .u-date  { font-size: .78rem; color: var(--muted); }
+  .upcoming-item .u-label { font-size: .75rem; font-weight: 700; }
+
+  .section-title { font-size: .85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 16px 0 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 20px; font-size: .9rem; }
+
+  /* ── toast ── */
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 20px; font-size: .85rem; z-index: 999; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 Görev Planlayıcı</h1>
+  <button class="sync-btn" onclick="syncAll()">↻ Yenile</button>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('dashboard')">Özet</div>
+  <div class="tab" onclick="showTab('tasks')">Görevler</div>
+  <div class="tab" onclick="showTab('notes')">Notlar</div>
+</div>
+
+<!-- ÖZET -->
+<div class="page active" id="page-dashboard">
+  <div class="stat-grid" id="stat-grid"></div>
+  <div class="section-title">Yaklaşan Görevler</div>
+  <div class="upcoming-list" id="upcoming-list"></div>
+</div>
+
+<!-- GÖREVLER -->
+<div class="page" id="page-tasks">
+  <div class="filters">
+    <select id="flt-status" onchange="renderTasks()">
+      <option value="">Tüm Durumlar</option>
+      <option>Bekliyor</option>
+      <option>Devam Ediyor</option>
+      <option>Tamamlandı</option>
+    </select>
+    <select id="flt-pri" onchange="renderTasks()">
+      <option value="">Tüm Öncelikler</option>
+      <option>Düşük</option>
+      <option>Orta</option>
+      <option>Yüksek</option>
+    </select>
+    <input id="flt-search" placeholder="Ara..." oninput="renderTasks()">
+  </div>
+  <div class="task-list" id="task-list"></div>
+</div>
+
+<!-- NOTLAR -->
+<div class="page" id="page-notes">
+  <div class="note-list" id="note-list"></div>
+</div>
+
+<!-- FAB -->
+<button class="fab" id="fab" onclick="openAdd()">+</button>
+
+<!-- TASK MODAL -->
+<div class="modal-bg" id="task-modal">
+  <div class="modal">
+    <h2 id="modal-title">Yeni Görev</h2>
+    <div class="field">
+      <label>Başlık *</label>
+      <input id="f-title" placeholder="Görev başlığı..." />
+    </div>
+    <div class="field">
+      <label>Açıklama</label>
+      <textarea id="f-desc" placeholder="Detay..."></textarea>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Öncelik</label>
+        <select id="f-priority">
+          <option>Düşük</option>
+          <option selected>Orta</option>
+          <option>Yüksek</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Durum</label>
+        <select id="f-status">
+          <option selected>Bekliyor</option>
+          <option>Devam Ediyor</option>
+          <option>Tamamlandı</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Tekrar</label>
+        <select id="f-recurrence">
+          <option selected>Yok</option>
+          <option>Günlük</option>
+          <option>Haftalık</option>
+          <option>Aylık</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Kategori</label>
+        <input id="f-category" placeholder="İş, Kişisel..." />
+      </div>
+    </div>
+    <div class="field">
+      <label>Son Tarih</label>
+      <input id="f-due" type="date" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('task-modal')">İptal</button>
+      <button class="btn-primary" onclick="saveTask()">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<!-- NOTE MODAL -->
+<div class="modal-bg" id="note-modal">
+  <div class="modal">
+    <h2 id="note-modal-title">Not</h2>
+    <div class="field">
+      <label>Başlık</label>
+      <input id="n-title" placeholder="Not başlığı..." />
+    </div>
+    <div class="field">
+      <label>İçerik</label>
+      <textarea id="n-body" style="min-height:160px" placeholder="Notunuzu yazın..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('note-modal')">İptal</button>
+      <button class="btn-primary" onclick="saveNote()">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── state ─────────────────────────────────────
+const API = '';   // same origin — works both locally and on Railway
+let tasks = [], notes = [], editId = null, editNoteId = null, activeTab = 'dashboard';
+
+// ── init ──────────────────────────────────────
+syncAll();
+
+async function syncAll() {
+  try {
+    const [t, n] = await Promise.all([
+      fetch(API + '/api/tasks').then(r => r.json()),
+      fetch(API + '/api/notes').then(r => r.json()),
+    ]);
+    tasks = t; notes = n;
+    renderAll();
+    toast('Veriler güncellendi');
+  } catch(e) {
+    toast('Bağlantı hatası!', true);
+  }
+}
+
+function renderAll() {
+  renderDashboard();
+  renderTasks();
+  renderNotes();
+}
+
+// ── tabs ─────────────────────────────────────
+function showTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach((el, i) => {
+    el.classList.toggle('active', ['dashboard','tasks','notes'][i] === tab);
+  });
+  document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-' + tab).classList.add('active');
+  document.getElementById('fab').style.display = tab === 'dashboard' ? 'none' : 'flex';
+}
+
+// ── dashboard ────────────────────────────────
+function renderDashboard() {
+  const total   = tasks.length;
+  const done    = tasks.filter(t => t.status === 'Tamamlandı').length;
+  const ongoing = tasks.filter(t => t.status === 'Devam Ediyor').length;
+  const waiting = tasks.filter(t => t.status === 'Bekliyor').length;
+  const high    = tasks.filter(t => t.priority === 'Yüksek' && t.status !== 'Tamamlandı').length;
+
+  document.getElementById('stat-grid').innerHTML = [
+    ['Toplam',       total,    '#1f6aa5'],
+    ['Tamamlandı',   done,     '#27ae60'],
+    ['Devam Ediyor', ongoing,  '#f39c12'],
+    ['Bekliyor',     waiting,  '#7f8c8d'],
+    ['Yüksek Önc.',  high,     '#c0392b'],
+    ['Notlar',       notes.length, '#8e44ad'],
+  ].map(([lbl, val, col]) =>
+    `<div class="stat-card"><div class="val" style="color:${col}">${val}</div><div class="lbl">${lbl}</div></div>`
+  ).join('');
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const upcoming = tasks
+    .filter(t => t.status !== 'Tamamlandı' && t.due)
+    .map(t => { const d = parseDate(t.due); return { t, diff: Math.round((d-today)/864e5) }; })
+    .filter(x => x.diff <= 7)
+    .sort((a,b) => a.diff - b.diff)
+    .slice(0, 10);
+
+  document.getElementById('upcoming-list').innerHTML = upcoming.length
+    ? upcoming.map(({t, diff}) => {
+        const col   = diff < 0 ? 'var(--high)' : diff <= 2 ? 'var(--mid)' : 'var(--text)';
+        const label = diff < 0 ? `${Math.abs(diff)}g gecikmiş` : diff === 0 ? 'Bugün' : `${diff} gün sonra`;
+        return `<div class="upcoming-item">
+          <div><div class="u-title">${esc(t.title)}</div><div class="u-date">${t.due}</div></div>
+          <div class="u-label" style="color:${col}">${label}</div>
+        </div>`;
+      }).join('')
+    : '<div class="empty">Yaklaşan görev yok 🎉</div>';
+}
+
+// ── tasks ────────────────────────────────────
+function renderTasks() {
+  const fs = document.getElementById('flt-status').value;
+  const fp = document.getElementById('flt-pri').value;
+  const fq = document.getElementById('flt-search').value.toLowerCase();
+
+  const filtered = tasks.filter(t =>
+    (!fs || t.status === fs) &&
+    (!fp || t.priority === fp) &&
+    (!fq || t.title.toLowerCase().includes(fq) || (t.category||'').toLowerCase().includes(fq))
+  );
+
+  document.getElementById('task-list').innerHTML = filtered.length
+    ? filtered.map(t => {
+        const priClass = { 'Düşük': 'pri-low', 'Orta': 'pri-mid', 'Yüksek': 'pri-high' }[t.priority] || '';
+        const badge = t.status === 'Tamamlandı'
+          ? '<span class="badge badge-done">✓ Tamamlandı</span>'
+          : t.status === 'Devam Ediyor'
+          ? '<span class="badge badge-ongoing">▶ Devam</span>'
+          : '<span class="badge badge-wait">⏸ Bekliyor</span>';
+        const recur = t.recurrence && t.recurrence !== 'Yok'
+          ? `<span class="badge badge-recur">🔁 ${t.recurrence}</span>` : '';
+        return `<div class="task-card ${priClass} ${t.status==='Tamamlandı'?'done-card':''}">
+          <div class="task-title">${esc(t.title)}</div>
+          <div class="task-meta">
+            ${badge} ${recur}
+            ${t.due ? `<span>📅 ${t.due}</span>` : ''}
+            ${t.category ? `<span>🏷 ${esc(t.category)}</span>` : ''}
+          </div>
+          ${t.desc ? `<div style="font-size:.8rem;color:var(--muted);margin-top:6px">${esc(t.desc)}</div>` : ''}
+          <div class="task-actions">
+            ${t.status !== 'Tamamlandı' ? `<button class="btn-sm btn-complete" onclick="quickDone('${t.id}',event)">✓ Tamamla</button>` : ''}
+            <button class="btn-sm btn-edit" onclick="openEditTask('${t.id}',event)">✏ Düzenle</button>
+            <button class="btn-sm btn-del" onclick="deleteTask('${t.id}',event)">🗑</button>
+          </div>
+        </div>`;
+      }).join('')
+    : '<div class="empty">Görev bulunamadı</div>';
+}
+
+async function quickDone(id, e) {
+  e.stopPropagation();
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  const res = await apiFetch(`/api/tasks/${id}`, 'PUT', { status: 'Tamamlandı' });
+  if (res.spawned) toast(`Tekrar görevi oluşturuldu: ${res.spawned.due}`);
+  await syncAll();
+}
+
+async function deleteTask(id, e) {
+  e.stopPropagation();
+  if (!confirm('Görev silinsin mi?')) return;
+  await apiFetch(`/api/tasks/${id}`, 'DELETE');
+  await syncAll();
+}
+
+// ── notes ────────────────────────────────────
+function renderNotes() {
+  document.getElementById('note-list').innerHTML = notes.length
+    ? notes.map(n => `<div class="note-card" onclick="openEditNote('${n.id}')">
+        <div class="note-title">${esc(n.title)}</div>
+        <div class="note-date">${n.updated || ''}</div>
+      </div>`).join('')
+    : '<div class="empty">Henüz not yok</div>';
+}
+
+// ── modal helpers ─────────────────────────────
+function openAdd() {
+  if (activeTab === 'tasks') openAddTask();
+  else if (activeTab === 'notes') openAddNote();
+}
+
+function openAddTask() {
+  editId = null;
+  document.getElementById('modal-title').textContent = 'Yeni Görev';
+  ['f-title','f-desc','f-category'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-priority').value = 'Orta';
+  document.getElementById('f-status').value   = 'Bekliyor';
+  document.getElementById('f-recurrence').value = 'Yok';
+  document.getElementById('f-due').value = toInputDate(new Date());
+  document.getElementById('task-modal').classList.add('open');
+}
+
+function openEditTask(id, e) {
+  if (e) e.stopPropagation();
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  editId = id;
+  document.getElementById('modal-title').textContent = 'Görevi Düzenle';
+  document.getElementById('f-title').value      = t.title;
+  document.getElementById('f-desc').value       = t.desc || '';
+  document.getElementById('f-priority').value   = t.priority;
+  document.getElementById('f-status').value     = t.status;
+  document.getElementById('f-recurrence').value = t.recurrence || 'Yok';
+  document.getElementById('f-category').value   = t.category || '';
+  document.getElementById('f-due').value        = t.due ? dateToInput(t.due) : '';
+  document.getElementById('task-modal').classList.add('open');
+}
+
+async function saveTask() {
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { toast('Başlık boş olamaz!', true); return; }
+  const dueVal = document.getElementById('f-due').value;
+  const payload = {
+    title,
+    desc:       document.getElementById('f-desc').value.trim(),
+    priority:   document.getElementById('f-priority').value,
+    status:     document.getElementById('f-status').value,
+    recurrence: document.getElementById('f-recurrence').value,
+    category:   document.getElementById('f-category').value.trim(),
+    due:        dueVal ? inputToDate(dueVal) : '',
+  };
+  if (editId) {
+    const res = await apiFetch(`/api/tasks/${editId}`, 'PUT', payload);
+    if (res.spawned) toast(`Tekrar görevi oluşturuldu: ${res.spawned.due}`);
+  } else {
+    await apiFetch('/api/tasks', 'POST', payload);
+  }
+  closeModal('task-modal');
+  await syncAll();
+}
+
+function openAddNote() {
+  editNoteId = null;
+  document.getElementById('note-modal-title').textContent = 'Yeni Not';
+  document.getElementById('n-title').value = '';
+  document.getElementById('n-body').value  = '';
+  document.getElementById('note-modal').classList.add('open');
+}
+
+function openEditNote(id) {
+  const n = notes.find(x => x.id === id);
+  if (!n) return;
+  editNoteId = id;
+  document.getElementById('note-modal-title').textContent = 'Notu Düzenle';
+  document.getElementById('n-title').value = n.title;
+  document.getElementById('n-body').value  = n.body || '';
+  document.getElementById('note-modal').classList.add('open');
+}
+
+async function saveNote() {
+  const payload = {
+    title: document.getElementById('n-title').value.trim() || 'Başlıksız',
+    body:  document.getElementById('n-body').value,
+  };
+  if (editNoteId) {
+    await apiFetch(`/api/notes/${editNoteId}`, 'PUT', payload);
+  } else {
+    await apiFetch('/api/notes', 'POST', payload);
+  }
+  closeModal('note-modal');
+  await syncAll();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// close modal on backdrop click
+document.querySelectorAll('.modal-bg').forEach(bg => {
+  bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('open'); });
+});
+
+// ── utils ─────────────────────────────────────
+async function apiFetch(url, method = 'GET', body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(API + url, opts);
+  return r.json().catch(() => ({}));
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function parseDate(str) {
+  const [d,m,y] = str.split('.');
+  return new Date(y, m-1, d);
+}
+
+function toInputDate(d) {
+  return d.toISOString().slice(0,10);
+}
+
+function dateToInput(str) {          // "28.06.2026" → "2026-06-28"
+  const [d,m,y] = str.split('.');
+  return `${y}-${m}-${d}`;
+}
+
+function inputToDate(str) {          // "2026-06-28" → "28.06.2026"
+  const [y,m,d] = str.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+let toastTimer;
+function toast(msg, err=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = err ? '#c0392b' : '#333';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
